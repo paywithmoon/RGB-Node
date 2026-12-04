@@ -7,6 +7,20 @@ print("INDEXER_URL raw =", os.getenv("INDEXER_URL"))
 print("PROXY_ENDPOINT raw =", os.getenv("PROXY_ENDPOINT"))
 env_network = int(os.getenv("NETWORK", "3"))
 NETWORK = BitcoinNetwork(env_network)
+
+
+def wallet_schemas():
+    """Asset schemas for every wallet this node opens.
+
+    rgb-lib refuses IFA on mainnet (CannotUseIfaOnMainnet) when a wallet opens,
+    so mainnet wallets get NIA, CFA and UDA only. Other networks keep IFA.
+    """
+    schemas = [AssetSchema.NIA, AssetSchema.CFA, AssetSchema.UDA]
+    if NETWORK != BitcoinNetwork.MAINNET:
+        schemas.append(AssetSchema.IFA)
+    return schemas
+
+
 BASE_PATH = "./data"
 RESTORED_PATH = './data'
 BACKUP_PATH = './backup'
@@ -85,7 +99,7 @@ def create_wallet_instance(xpub_van: str,xpub_col: str,master_fingerprint:str):
         max_allocations_per_utxo=1,
         vanilla_keychain=vanilla_keychain,
         master_fingerprint=master_fingerprint,
-        supported_schemas=[AssetSchema.NIA,AssetSchema.CFA,AssetSchema.UDA,AssetSchema.IFA]
+        supported_schemas=wallet_schemas()
     )
     wallet = Wallet(wallet_data)
     print("prepere online",INDEXER_URL)
@@ -125,7 +139,7 @@ def restore_wallet_instance(xpub_van: str,xpub_col: str,master_fingerprint:str, 
         max_allocations_per_utxo=1,
         vanilla_keychain=vanilla_keychain,
         master_fingerprint=master_fingerprint,
-        supported_schemas=[AssetSchema.NIA,AssetSchema.CFA,AssetSchema.UDA,AssetSchema.IFA]
+        supported_schemas=wallet_schemas()
     )
     wallet = Wallet(wallet_data)
     online = wallet.go_online(False,INDEXER_URL)
@@ -173,7 +187,7 @@ def test_wallet_instance(xpub_van: str,xpub_col: str,mnemonic: str = None,master
         max_allocations_per_utxo=1,
         vanilla_keychain=vanilla_keychain,
         master_fingerprint=master_fingerprint,
-        supported_schemas=[AssetSchema.NIA,AssetSchema.CFA,AssetSchema.UDA,AssetSchema.IFA]
+        supported_schemas=wallet_schemas()
     )
     wallet = Wallet(wallet_data)
     online = wallet.go_online(False, INDEXER_URL)
@@ -204,7 +218,7 @@ def load_wallet_instance(xpub_van: str,xpub_col: str,master_fingerprint:str):
         max_allocations_per_utxo=1,
         vanilla_keychain=vanilla_keychain,
          master_fingerprint=master_fingerprint,
-        supported_schemas=[AssetSchema.NIA,AssetSchema.CFA,AssetSchema.UDA,AssetSchema.IFA]
+        supported_schemas=wallet_schemas()
     )
     wallet = Wallet(wallet_data)
     online = wallet.go_online(False, INDEXER_URL)
