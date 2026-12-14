@@ -7,7 +7,6 @@ from time import time
 
 import rgb_lib
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
-from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from pydantic import SecretStr
 from rgb_lib import AssetSchema, Assignment, BitcoinNetwork, Wallet
@@ -48,7 +47,7 @@ from src.rgb_model import (
     SendResult,
     SignPSBT,
 )
-from src.rgb_wire import decoded_invoice, ifa_asset, refresh_result, transfer
+from src.rgb_wire import decoded_invoice, ifa_asset, plain, refresh_result, transfer
 from src.wallet_utils import (
     BACKUP_PATH,
     NETWORK,
@@ -78,7 +77,7 @@ def register_wallet(wallet_dep: tuple[Wallet, object,str,str]=Depends(create_wal
     wallet, online ,xpub_van, xpub_col= wallet_dep
     btc_balance = wallet.get_btc_balance(online, False)
     address = wallet.get_address()
-    return { "address": address, "btc_balance": btc_balance }
+    return {"address": address, "btc_balance": plain(btc_balance)}
 @router.post("/wallet/get_fee_estimation")
 def get_fee_estimation(req:GetFeeEstimateRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
@@ -94,13 +93,13 @@ def send_btc_begin(req: SendBtcBeginRequestModel, wallet_dep: tuple[Wallet, obje
 def send_btc_end(req: SendBtcEndRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
     result = wallet.send_btc_end(online, req.signed_psbt.get_secret_value())
-    return result
+    return plain(result)
 # response_model=List[Unspent]
 @router.post("/wallet/listunspents")
 def list_unspents(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
     unspents = wallet.list_unspents(online, False, False)
-    return unspents
+    return plain(unspents)
 
 @router.post("/wallet/createutxosbegin",response_model=str)
 def create_utxos_begin(req: CreateUtxosBegin, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
@@ -136,18 +135,18 @@ def list_assets(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     schemas.extend(schema for schema in (AssetSchema.IFA, AssetSchema.BFA) if schema in SUPPORTED_SCHEMAS)
     assets = wallet.list_assets(schemas)
     return {
-        "nia": assets.nia,
-        "uda": assets.uda,
-        "cfa": assets.cfa,
+        "nia": plain(assets.nia),
+        "uda": plain(assets.uda),
+        "cfa": plain(assets.cfa),
         "ifa": None if assets.ifa is None else [ifa_asset(asset) for asset in assets.ifa],
-        "bfa": jsonable_encoder(assets.bfa),
+        "bfa": plain(assets.bfa),
     }
 
 @router.post("/wallet/btcbalance",response_model=BtcBalance)
 def get_btc_balance(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
     btc_balance = wallet.get_btc_balance(online, True)
-    return btc_balance
+    return plain(btc_balance)
 
 @router.post("/wallet/address",response_model=str)
 def get_address(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
@@ -159,7 +158,7 @@ def get_address(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
 def issue_asset_nia(req: IssueAssetNiaRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
     asset = wallet.issue_asset_nia(req.ticker, req.name, req.precision, req.amounts)
-    return asset
+    return plain(asset)
 
 @router.post("/wallet/issueassetifa",response_model=AssetIfa)
 def issue_asset_ifa(req: IssueAssetIfaRequestModel, wallet_dep: tuple[Wallet, object, str, str] = Depends(get_wallet)):
@@ -182,13 +181,13 @@ def inflate_begin(req: InflateAssetIfaRequestModel, wallet_dep: tuple[Wallet, ob
 def inflate_end(req: InflateEndRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
     result = wallet.inflate_end(online,req.signed_psbt.get_secret_value())
-    return result
+    return plain(result)
 
 @router.post("/wallet/assetbalance",response_model=Balance)
 def get_asset_balance(req: AssetBalanceRequest, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, _,xpub_van, xpub_col = wallet_dep
     balance = wallet.get_asset_balance(req.asset_id)
-    return balance
+    return plain(balance)
 
 @router.post("/wallet/decodergbinvoice")
 def decode_rgb_invoice(req: DecodeRgbInvoiceRequestModel, wallet_dep=Depends(get_wallet)):
@@ -283,7 +282,7 @@ def send_end(
     except Exception as e:
         logger.error("Failed to enqueue refresh job: %s", type(e).__name__)
     
-    return result
+    return plain(result)
 
 
 def _normalize_recipient_map(recipient_map: dict[str, list[Recipient]]) -> dict:
@@ -318,7 +317,7 @@ def send_batch_end(req: SendAssetEndRequestModel, wallet_dep: tuple[Wallet, obje
     """Finalize batch send with signed PSBT (like createutxosend)."""
     wallet, online, xpub_van, xpub_col = wallet_dep
     result = wallet.send_end(online, req.signed_psbt.get_secret_value())
-    return result
+    return plain(result)
 
 
 @router.post("/wallet/sendbatch", response_model=SendResult)
@@ -333,7 +332,7 @@ def send_batch_with_sign(
     psbt = _send_psbt(wallet, online, recipient_map, req.donation, req.fee_rate, req.min_confirmations)
     signed_psbt = sign_psbt(xpub_van, xpub_col, master_fingerprint, req.mnemonic.get_secret_value(), psbt)
     result = wallet.send_end(online, signed_psbt)
-    return result
+    return plain(result)
 
 
 def _receive(req: RgbInvoiceRequestModel, wallet_dep, master_fingerprint: str, witness: bool):
@@ -365,7 +364,7 @@ def _receive(req: RgbInvoiceRequestModel, wallet_dep, master_fingerprint: str, w
     except Exception as exc:
         logger.error("Failed to enqueue refresh job: %s", type(exc).__name__)
 
-    return receive
+    return plain(receive)
 
 
 @router.post("/wallet/blindreceive", response_model=ReceiveData)
@@ -397,7 +396,7 @@ def failtransfers(req: FailTransferRequestModel, wallet_dep: tuple[Wallet, objec
 def list_transaction(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online ,xpub_van, xpub_col= wallet_dep
     list_transactions = wallet.list_transactions(online, False)
-    return list_transactions
+    return plain(list_transactions)
 
 @router.post("/wallet/listtransfers")
 def list_transfers(req:ListTransfersRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):

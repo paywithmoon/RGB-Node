@@ -17,6 +17,8 @@ RGB_ERROR_STATUS = {
     "Io": 500,
     "Internal": 500,
     "SyncNeeded": 428,
+    "WalletAlreadyOpen": 409,
+    "WalletRestoreIncomplete": 409,
 }
 
 RGB_ERROR_MESSAGES = {
@@ -32,6 +34,8 @@ RGB_ERROR_MESSAGES = {
     "InvalidProxyProtocol": "Unsupported RGB proxy protocol",
     "InvalidTransportEndpoints": "Invalid RGB transport endpoints",
     "InvoiceExpired": "RGB invoice has expired",
+    "WalletAlreadyOpen": "Wallet is busy, try again",
+    "WalletRestoreIncomplete": "Wallet restore is incomplete, restore the backup again",
 }
 
 

@@ -156,7 +156,13 @@ def load_wallet_instance(xpub_van: str, xpub_col: str, master_fingerprint: str):
         if not data_dir.is_dir():
             raise WalletNotFoundError("Wallet does not exist")
         wallet = _new_wallet(data_dir, *key)
-        online = wallet.go_online(ONLINE_OPTIONS)
+        try:
+            online = wallet.go_online(ONLINE_OPTIONS)
+        except BaseException:
+            # rgb-lib 0.3.0b8 locks the wallet directory until the Wallet is
+            # dropped. Drop it now so the next request can open the wallet.
+            del wallet
+            raise
         _wallet_instances[key] = (wallet, online)
         return wallet, online
 
