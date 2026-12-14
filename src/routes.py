@@ -15,6 +15,7 @@ from src.constant import RGB_INVOICE_DURATION_SECONDS
 from src.dependencies import create_wallet, get_wallet
 from src.refresh_queue import enqueue_refresh_job, get_job_status, get_watcher_status
 from src.rgb_model import (
+    AbortPendingVanillaTxRequestModel,
     AssetBalanceRequest,
     AssetIfa,
     AssetNia,
@@ -66,6 +67,12 @@ PROXY_URL = os.getenv("PROXY_ENDPOINT")
 DEFAULT_CONFIRMATIONS = 3 if NETWORK == BitcoinNetwork.MAINNET else 1
 # Proxy 1.0 requires an ACK-based send to expire 10 minutes before its invoices.
 PROXY_INVOICE_EXPIRATION_MARGIN_SECONDS = 600
+# rgb-lib 0.3.0b8 holds the inputs of a vanilla *_begin (create UTXOs, send BTC)
+# until the matching *_end or abort_pending_vanilla_tx, with no expiry. Callers
+# such as Moon's UTXO refill may refuse a PSBT and never call *_end, which would
+# hold those coins for ever. Build vanilla PSBTs without the hold, as the
+# 0.3.0b10 node did; *_end still records the transaction and its type.
+VANILLA_BEGIN_DRY_RUN = True
 
 
 @router.post("/wallet/generate_keys", status_code=410)
@@ -87,7 +94,9 @@ def get_fee_estimation(req:GetFeeEstimateRequestModel, wallet_dep: tuple[Wallet,
 @router.post("/wallet/sendbtcbegin")
 def send_btc_begin(req: SendBtcBeginRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
-    psbt = wallet.send_btc_begin(online, req.address, req.amount, req.fee_rate, req.skip_sync, False)
+    psbt = wallet.send_btc_begin(
+        online, req.address, req.amount, req.fee_rate, req.skip_sync, VANILLA_BEGIN_DRY_RUN,
+    )
     return psbt
 @router.post("/wallet/sendbtcend")
 def send_btc_end(req: SendBtcEndRequestModel, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
@@ -104,7 +113,9 @@ def list_unspents(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet))
 @router.post("/wallet/createutxosbegin",response_model=str)
 def create_utxos_begin(req: CreateUtxosBegin, wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):
     wallet, online,xpub_van, xpub_col = wallet_dep
-    psbt = wallet.create_utxos_begin(online, req.up_to, req.num, req.size, req.fee_rate, False, False)
+    psbt = wallet.create_utxos_begin(
+        online, req.up_to, req.num, req.size, req.fee_rate, False, VANILLA_BEGIN_DRY_RUN,
+    )
     return psbt
 
 @router.post("/wallet/createutxosend",response_model=int)
@@ -122,7 +133,9 @@ def create_utxos_with_sign(
 ):
     """Create UTXOs: begin via load_wallet, sign via offline_wallet + mnemonic, then end."""
     wallet, online, xpub_van, xpub_col = wallet_dep
-    psbt = wallet.create_utxos_begin(online, req.up_to, req.num, req.size, req.fee_rate, False, False)
+    psbt = wallet.create_utxos_begin(
+        online, req.up_to, req.num, req.size, req.fee_rate, False, VANILLA_BEGIN_DRY_RUN,
+    )
     signed_psbt = sign_psbt(xpub_van, xpub_col, master_fingerprint, req.mnemonic.get_secret_value(), psbt)
     result = wallet.create_utxos_end(online, signed_psbt)
     return result
@@ -392,6 +405,21 @@ def failtransfers(req: FailTransferRequestModel, wallet_dep: tuple[Wallet, objec
     wallet, online,xpub_van, xpub_col = wallet_dep
     failed = wallet.fail_transfers(online, req.batch_transfer_idx, req.no_asset_only, req.skip_sync)
     return {'failed': failed}
+
+@router.post("/wallet/listpendingvanillatxs")
+def list_pending_vanilla_txs(wallet_dep: tuple[Wallet, object, str, str] = Depends(get_wallet)):
+    """Vanilla PSBTs whose inputs rgb-lib still holds (begun, never ended)."""
+    wallet, _, _, _ = wallet_dep
+    return plain(wallet.list_pending_vanilla_txs())
+
+
+@router.post("/wallet/abortpendingvanillatx")
+def abort_pending_vanilla_tx(req: AbortPendingVanillaTxRequestModel, wallet_dep: tuple[Wallet, object, str, str] = Depends(get_wallet)):
+    """Release the inputs a begun, never-ended vanilla PSBT holds."""
+    wallet, _, _, _ = wallet_dep
+    wallet.abort_pending_vanilla_tx(req.txid)
+    return {"aborted": req.txid}
+
 
 @router.post("/wallet/listtransactions")
 def list_transaction(wallet_dep: tuple[Wallet, object,str,str]=Depends(get_wallet)):

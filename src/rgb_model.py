@@ -368,6 +368,10 @@ class GetAssetMediaModelRequestModel(BaseModel):
     """Response model for get asset medial api"""
     digest: str
 
+class AbortPendingVanillaTxRequestModel(BaseModel):
+    txid: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class FailTransferRequestModel(BaseModel):
     """Response model for fail transfer"""
     batch_transfer_idx: int

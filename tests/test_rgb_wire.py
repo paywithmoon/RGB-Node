@@ -216,3 +216,10 @@ def test_send_amount_prefers_the_request_then_the_invoice():
     assert send_amount(None, Assignment.ANY()) is None
     assert send_amount(None, None) is None
     assert send_amount(0, Assignment.FUNGIBLE(9)) == 0
+
+
+def test_pending_vanilla_tx_types_use_the_listtransactions_numbers():
+    pending = rgb_lib.PendingVanillaTx(txid="ab" * 32, type=rgb_lib.WalletTransactionType.CREATE_UTXOS)
+    assert plain([pending]) == [{"txid": "ab" * 32, "type": 2}]
+    assert plain(rgb_lib.WalletTransactionType.DRAIN) == 1
+    assert plain(rgb_lib.WalletTransactionType.SEND_BTC) == 3

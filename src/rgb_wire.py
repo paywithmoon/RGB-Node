@@ -13,7 +13,14 @@ credits a payment when it reads status 2.
 
 import enum
 
-from rgb_lib import Assignment, RgbRejectListInfo, TransactionType, TransferKind, TransferStatus
+from rgb_lib import (
+    Assignment,
+    RgbRejectListInfo,
+    TransactionType,
+    TransferKind,
+    TransferStatus,
+    WalletTransactionType,
+)
 
 
 # Legacy (0.3.0b10) wire codes: 0 WaitingCounterparty, 1 WaitingConfirmations,
@@ -50,11 +57,20 @@ TRANSACTION_TYPE = {
     TransactionType.INCOMING: 4,
 }
 
+# Pending vanilla PSBTs carry rgb-lib's WalletTransactionType, whose raw
+# CREATE_UTXOS is 0 (RgbSend's number above). Send the listtransactions numbers.
+WALLET_TRANSACTION_TYPE = {
+    WalletTransactionType.CREATE_UTXOS: TRANSACTION_TYPE[TransactionType.CREATE_UTXOS],
+    WalletTransactionType.DRAIN: TRANSACTION_TYPE[TransactionType.DRAIN],
+    WalletTransactionType.SEND_BTC: TRANSACTION_TYPE[TransactionType.SEND_BTC],
+}
+
 # Name-mapped enums: plain() never falls back to their raw value.
 _NAMED_ENUMS = {
     TransferStatus: TRANSFER_STATUS,
     TransferKind: TRANSFER_KIND,
     TransactionType: TRANSACTION_TYPE,
+    WalletTransactionType: WALLET_TRANSACTION_TYPE,
 }
 
 # Fungible keeps the 0.3.0b10 shape {"amount": n} with no "type"; Moon counts

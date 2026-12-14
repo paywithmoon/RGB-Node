@@ -299,6 +299,7 @@ Response:
 - `NETWORK` controls Bitcoin network selection for `rgb_lib`
 - `PROXY_ENDPOINT` must use RGB proxy protocol 1.0 and match the Bitcoin network. The node uses it for invoices and as the sender proxy.
 - rgb-lib 0.3.0b8 locks each wallet directory while a `Wallet` is open. Run one API process per data directory. A second open returns 409 `WalletAlreadyOpen`. Never delete `wallet.lock`.
+- rgb-lib 0.3.0b8 can hold the inputs of a begun vanilla PSBT until it is ended. This node builds `createutxosbegin`, `createutxos` and `sendbtcbegin` PSBTs without that hold (as 0.3.0b10 did), so a refused PSBT never locks coins. `POST /wallet/listpendingvanillatxs` lists any held PSBT and `POST /wallet/abortpendingvanillatx {"txid"}` releases it.
 - rgb-lib 0.3.0b8 migrates wallets made by older builds when it opens them. The migration is one-way. Back up `data/` before the first start on 0.3.0b8.
 - `ALLOW_RECKLESS_SCHEMAS` defaults to `false`. Setting it to `true` allows BFA on a new mainnet wallet. The library records this setting and the enabled schemas in its wallet manifest.
 - BFA validation can use `EVM_CHAINS`, a JSON map keyed by chain ID. Each entry has `rpc_url`, `min_mint_lock_blocks`, and `max_mint_lock_blocks`. Set the RPC and bounds for the bridge you use.

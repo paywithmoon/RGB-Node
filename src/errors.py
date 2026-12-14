@@ -17,6 +17,7 @@ RGB_ERROR_STATUS = {
     "Io": 500,
     "Internal": 500,
     "SyncNeeded": 428,
+    "CannotAbortPendingVanillaTx": 404,
     "WalletAlreadyOpen": 409,
     "WalletRestoreIncomplete": 409,
 }
@@ -34,6 +35,7 @@ RGB_ERROR_MESSAGES = {
     "InvalidProxyProtocol": "Unsupported RGB proxy protocol",
     "InvalidTransportEndpoints": "Invalid RGB transport endpoints",
     "InvoiceExpired": "RGB invoice has expired",
+    "CannotAbortPendingVanillaTx": "No pending vanilla transaction with this txid",
     "WalletAlreadyOpen": "Wallet is busy, try again",
     "WalletRestoreIncomplete": "Wallet restore is incomplete, restore the backup again",
 }
