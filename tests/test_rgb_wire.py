@@ -16,6 +16,7 @@ from src.rgb_wire import (
     assignment,
     plain,
     refresh_result,
+    send_amount,
     transfer,
 )
 
@@ -207,3 +208,11 @@ def test_balances_and_receive_data_are_not_empty():
 def test_plain_refuses_unknown_objects():
     with pytest.raises(TypeError):
         plain(object())
+
+
+def test_send_amount_prefers_the_request_then_the_invoice():
+    assert send_amount(7, Assignment.FUNGIBLE(9)) == 7
+    assert send_amount(None, Assignment.FUNGIBLE(9)) == 9
+    assert send_amount(None, Assignment.ANY()) is None
+    assert send_amount(None, None) is None
+    assert send_amount(0, Assignment.FUNGIBLE(9)) == 0

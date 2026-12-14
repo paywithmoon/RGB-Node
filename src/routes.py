@@ -47,7 +47,7 @@ from src.rgb_model import (
     SendResult,
     SignPSBT,
 )
-from src.rgb_wire import decoded_invoice, ifa_asset, plain, refresh_result, transfer
+from src.rgb_wire import decoded_invoice, ifa_asset, plain, refresh_result, send_amount, transfer
 from src.wallet_utils import (
     BACKUP_PATH,
     NETWORK,
@@ -228,9 +228,10 @@ def send_begin(req: SendAssetBeginRequestModel, wallet_dep=Depends(get_wallet)):
     wallet, online, _, _ = wallet_dep
     if req.invoice is None:
         raise HTTPException(status_code=400, detail="Invoice is required")
-    if req.amount is None or req.amount < 0 or req.amount >= 2**64:
-        raise HTTPException(status_code=400, detail="A valid fungible amount is required")
     invoice = rgb_lib.Invoice(req.invoice).invoice_data()
+    amount = send_amount(req.amount, invoice.assignment)
+    if amount is None or amount < 0 or amount >= 2**64:
+        raise HTTPException(status_code=400, detail="A valid fungible amount is required")
     asset_id = invoice.asset_id or req.asset_id
     if asset_id is None:
         raise HTTPException(status_code=400, detail="Missing asset_id: must be provided in invoice or request")
@@ -243,7 +244,7 @@ def send_begin(req: SendAssetBeginRequestModel, wallet_dep=Depends(get_wallet)):
     recipient = rgb_lib.Recipient(
         recipient_id=invoice.recipient_id,
         witness_data=witness,
-        assignment=Assignment.FUNGIBLE(req.amount),
+        assignment=Assignment.FUNGIBLE(amount),
         transport_endpoints=invoice.transport_endpoints,
         public_key=invoice.public_key,
         encryption=invoice.encryption,

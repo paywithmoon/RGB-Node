@@ -83,6 +83,20 @@ def assignment(value):
     raise TypeError("Unknown assignment variant")
 
 
+def send_amount(requested, invoice_assignment):
+    """Units to send for /wallet/sendbegin.
+
+    The request's amount wins. With no amount (Moon's sweep sends only the
+    invoice), use the invoice's own fungible amount. Return None when neither
+    gives one; the route then refuses the send.
+    """
+    if requested is not None:
+        return requested
+    if invoice_assignment is not None and invoice_assignment.is_fungible():
+        return invoice_assignment.amount
+    return None
+
+
 def plain(value):
     """Turn an rgb-lib value into JSON-ready data, as the 0.3.0b10 node did."""
     if value is None or isinstance(value, (bool, int, float, str)):
