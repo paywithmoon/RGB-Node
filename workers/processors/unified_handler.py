@@ -75,7 +75,7 @@ def _refresh_wallet_with_retry(
             attempts += 1
             if attempts >= max_retries:
                 logger.error(
-                    f"[UnifiedHandler] Max retries reached for {credentials.xpub_van}: {e}"
+                    f"[UnifiedHandler] Max retries reached for {credentials.xpub_van}: {type(e).__name__}"
                 )
                 raise
             
@@ -83,7 +83,7 @@ def _refresh_wallet_with_retry(
             wallet_id = format_wallet_id(credentials.xpub_van)
             logger.warning(
                 f"[UnifiedHandler] Wallet {wallet_id} - Refresh failed, "
-                f"retrying in {delay}s: {e}"
+                f"retrying in {delay}s: {type(e).__name__}"
             )
             import time
             time.sleep(delay)
@@ -127,7 +127,7 @@ def _create_watcher_for_transfer(
     except Exception as e:
         logger.error(
             f"[UnifiedHandler] Wallet {wallet_id} - "
-            f"Failed to create watcher for transfer {recipient_id}: {e}"
+            f"Failed to create watcher for transfer {recipient_id}: {type(e).__name__}"
         )
 
 
@@ -183,8 +183,7 @@ def _process_transfers_for_asset(
                     except Exception as e:
                         logger.error(
                             f"[UnifiedHandler] Wallet {wallet_id} - "
-                            f"Failed to call failtransfers for expired transfer {recipient_id}: {e}",
-                            exc_info=True
+                            f"Failed to call failtransfers for expired transfer {recipient_id}: {type(e).__name__}"
                         )
                 else:
                     logger.warning(

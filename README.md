@@ -119,11 +119,12 @@ Self‑host
 Create an `.env` (or export env vars) if needed:
 
 ```bash
-# Network: 0=Mainnet, 1=Testnet, 2=Signet, 3=Regtest (default)
+# Network: 0=Mainnet, 1=Testnet, 2=Testnet4, 3=Signet (default), 4=Regtest
 export NETWORK=3
+export INDEXER_URL=https://dev.esplora-01.mint.utexo.com
 
 # Transport endpoint used in invoices (proxy or transport URL)
-export PROXY_ENDPOINT=http://127.0.0.1:9090
+export PROXY_ENDPOINT=rpcs://dev.rgb-proxy.utexo.com/json-rpc
 ```
 
 The service reads:
@@ -147,7 +148,8 @@ Service will start on `http://127.0.0.1:8000` by default.
 docker build -t rgb-node .
 docker run -p 8000:8000 \
   -e NETWORK=3 \
-  -e PROXY_ENDPOINT=http://127.0.0.1:9090 \
+  -e INDEXER_URL=https://dev.esplora-01.mint.utexo.com \
+  -e PROXY_ENDPOINT=rpcs://dev.rgb-proxy.utexo.com/json-rpc \
   rgb-node
 ```
 
@@ -167,7 +169,7 @@ Base URL examples:
 
 ### Wallet bootstrap
 
-- `POST /wallet/generate_keys` → generate network‑specific keys (xpubs/mnemonic material as applicable)
+- `POST /wallet/generate_keys` returns HTTP 410. Generate Taproot keys offline, then register only the two account xpubs and fingerprint.
 - `POST /wallet/register` → derive address and return on‑chain BTC balance snapshot
 - `POST /wallet/address` → returns BTC address
 
@@ -246,7 +248,8 @@ Rules:
 - `recipient_id` is derived from the invoice; if it contains `wvout:` it’s a witness send
 - For witness sends, `witness_data` is required and must include positive `amount_sat` (and optional `blinding`)
 - For non‑witness sends, `witness_data` is ignored (treated as `null`)
-- Optional `fee_rate` and `min_confirmations` default to 5 and 3 when not provided
+- Optional `fee_rate` defaults to 5 sat/vB. `min_confirmations` defaults to 3 on mainnet and 1 on other networks.
+- An ACK-based proxy 1.0 send needs an invoice with at least 15 minutes left when it starts.
 
 Response:
 ```json
@@ -294,7 +297,10 @@ Response:
 ## Configuration and operations
 
 - `NETWORK` controls Bitcoin network selection for `rgb_lib`
-- `PROXY_ENDPOINT` is propagated into transport endpoints for invoices and witness invoices
+- `PROXY_ENDPOINT` must use RGB proxy protocol 1.0 and match the Bitcoin network. The node uses it for invoices and as the sender proxy.
+- `ALLOW_RECKLESS_SCHEMAS` defaults to `false`. Setting it to `true` allows BFA on a new mainnet wallet. The library records this setting and the enabled schemas in its wallet manifest.
+- BFA validation can use `EVM_CHAINS`, a JSON map keyed by chain ID. Each entry has `rpc_url`, `min_mint_lock_blocks`, and `max_mint_lock_blocks`. Set the RPC and bounds for the bridge you use.
+- Opening legacy wallet data can migrate it. Test with a separate copy and keep the matching pre-upgrade wallet snapshot before switching the image.
 
 
 ## Storage model

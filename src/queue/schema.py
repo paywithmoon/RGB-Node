@@ -37,6 +37,6 @@ def init_database() -> None:
                     logger.warning(f"Migration file not found: {migration_path}")
                     raise FileNotFoundError(f"Migration file not found: {migration_path}")
     except Exception as e:
-        logger.error(f"Failed to initialize database: {e}")
+        logger.error(f"Failed to initialize database: {type(e).__name__}")
         raise
 

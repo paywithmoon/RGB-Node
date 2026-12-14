@@ -84,9 +84,9 @@ Key variables in `.env`:
 
 ```bash
 # Network
-NETWORK=3  # 1=mainnet, 3=testnet
-PROXY_ENDPOINT=rpcs://proxy.iriswallet.com/0.2/json-rpc
-INDEXER_URL=tcp://electrum.rgbtools.org:50041
+NETWORK=3  # 0=mainnet, 3=signet
+PROXY_ENDPOINT=rpcs://dev.rgb-proxy.utexo.com/json-rpc
+INDEXER_URL=https://dev.esplora-01.mint.utexo.com
 
 # PostgreSQL
 POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/rgb_node

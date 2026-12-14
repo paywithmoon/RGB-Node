@@ -1,0 +1,7 @@
+# rgb-lib 0.3.0b8 from PyPI (wraps Rust rgb-lib tag 0.3.0-beta.8, commit 5006b038f).
+# pip checks these hashes (--require-hashes). One hash per Linux wheel we build on:
+# manylinux_2_34_x86_64 (the node host) and manylinux_2_34_aarch64 (arm64 dev machines).
+# The wheel keeps rgb-lib's default features, so wallets made by older builds migrate on open.
+rgb-lib==0.3.0b8 \
+    --hash=sha256:54a374614547a789b20716797a8c9182379a3429e86956d4185b2b17a89eafd9 \
+    --hash=sha256:a38bbfcced7e8f36329346d40c06b68ba7b25e4223741f8ad9a6d821d76273f0

@@ -69,7 +69,7 @@ class WatcherLifecycle:
         except Exception as e:
             logger.warning(
                 f"[TransferWatcher] Wallet {self.wallet_id} - "
-                f"Failed to create watcher entry: {e}"
+                f"Failed to create watcher entry: {type(e).__name__}"
             )
     
     def update_status(self, status: str, refresh_count: int) -> None:
@@ -185,7 +185,7 @@ class TransferMonitor:
         except Exception as e:
             logger.warning(
                 f"[TransferMonitor] Wallet {self.wallet_id} - "
-                f"Error searching for transfer {self.recipient_id} across assets: {e}"
+                f"Error searching for transfer {self.recipient_id} across assets: {type(e).__name__}"
             )
             return None
 
@@ -225,7 +225,7 @@ class WalletRefresher:
         except Exception as e:
             logger.warning(
                 f"[TransferWatcher] Wallet {self.wallet_id} - "
-                f"Refresh failed: {e}"
+                f"Refresh failed: {type(e).__name__}"
             )
             return None
         finally:
@@ -289,7 +289,7 @@ class ExpirationChecker:
             )
         except Exception as e:
             logger.error(
-                f"[TransferWatcher] Failed to trigger sync job: {e}", exc_info=True
+                f"[TransferWatcher] Failed to trigger sync job: {type(e).__name__}"
             )
         
         return True
@@ -419,8 +419,7 @@ def watch_transfer(
                                 except Exception as e:
                                     logger.error(
                                         f"[TransferWatcher] Wallet {wallet_id} - "
-                                        f"Failed to call failtransfers for expired transfer {recipient_id}: {e}",
-                                        exc_info=True
+                                        f"Failed to call failtransfers for expired transfer {recipient_id}: {type(e).__name__}"
                                     )
                             else:
                                 logger.warning(
@@ -475,7 +474,7 @@ def watch_transfer(
             except Exception as e:
                 logger.error(
                     f"[TransferWatcher] Wallet {wallet_id} - "
-                    f"Error watching transfer {recipient_id}: {e}", exc_info=True
+                    f"Error watching transfer {recipient_id}: {type(e).__name__}"
                 )
                 time.sleep(REFRESH_INTERVAL)
     finally:

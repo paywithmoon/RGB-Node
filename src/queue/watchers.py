@@ -67,7 +67,7 @@ def create_watcher(
                 ))
                 logger.debug(f"Created/updated watcher for {xpub_van}:{recipient_id}")
     except Exception as e:
-        logger.error(f"Failed to create watcher: {e}")
+        logger.error(f"Failed to create watcher: {type(e).__name__}")
         raise
 
 
@@ -99,7 +99,7 @@ def get_watcher_status(xpub_van: str, recipient_id: str) -> Optional[Dict[str, A
                 
                 return watcher
     except Exception as e:
-        logger.error(f"Failed to get watcher status: {e}")
+        logger.error(f"Failed to get watcher status: {type(e).__name__}")
         return None
 
 
@@ -135,7 +135,7 @@ def update_watcher_status(
                     """, (status, xpub_van, recipient_id))
                 
     except Exception as e:
-        logger.error(f"Failed to update watcher status: {e}")
+        logger.error(f"Failed to update watcher status: {type(e).__name__}")
 
 
 def update_watcher_asset_and_expiration(
@@ -178,7 +178,7 @@ def update_watcher_asset_and_expiration(
                     f"asset_id={asset_id}, expiration={expiration}"
                 )
     except Exception as e:
-        logger.error(f"Failed to update watcher asset_id and expiration: {e}")
+        logger.error(f"Failed to update watcher asset_id and expiration: {type(e).__name__}")
 
 
 def stop_watcher(xpub_van: str, recipient_id: str) -> None:
@@ -197,7 +197,7 @@ def stop_watcher(xpub_van: str, recipient_id: str) -> None:
                     WHERE xpub_van = %s AND recipient_id = %s
                 """, (xpub_van, recipient_id))
     except Exception as e:
-        logger.error(f"Failed to stop watcher: {e}")
+        logger.error(f"Failed to stop watcher: {type(e).__name__}")
 
 
 def get_active_watchers() -> List[Dict[str, Any]]:
@@ -224,7 +224,7 @@ def get_active_watchers() -> List[Dict[str, Any]]:
                 
                 return watchers
     except Exception as e:
-        logger.error(f"Failed to get active watchers: {e}")
+        logger.error(f"Failed to get active watchers: {type(e).__name__}")
         return []
 
 
@@ -257,7 +257,7 @@ def get_active_watchers_for_wallet(xpub_van: str) -> List[Dict[str, Any]]:
                 
                 return watchers
     except Exception as e:
-        logger.error(f"Failed to get active watchers for wallet: {e}")
+        logger.error(f"Failed to get active watchers for wallet: {type(e).__name__}")
         return []
 
 

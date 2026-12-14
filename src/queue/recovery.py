@@ -44,12 +44,12 @@ def recover_active_watchers() -> int:
                 recovered += 1
             except Exception as e:
                 logger.error(
-                    f"Failed to recover watcher {watcher.get('recipient_id')}: {e}"
+                    f"Failed to recover watcher {watcher.get('recipient_id')}: {type(e).__name__}"
                 )
         
         logger.info(f"Recovered {recovered} active watchers")
         return recovered
     except Exception as e:
-        logger.error(f"Failed to recover active watchers: {e}")
+        logger.error(f"Failed to recover active watchers: {type(e).__name__}")
         return 0
 

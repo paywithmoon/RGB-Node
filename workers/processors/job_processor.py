@@ -64,6 +64,6 @@ def process_job(job: dict, shutdown_flag: callable) -> None:
         mark_job_completed(job_id)
     except Exception as e:
         logger.error(
-            f"[JobProcessor] Error processing job {job_id}: {e}", exc_info=True
+            f"[JobProcessor] Error processing job {job_id}: {type(e).__name__}"
         )
-        mark_job_failed(job_id, str(e), job.get('attempts', 0) + 1)
+        mark_job_failed(job_id, "RefreshJobFailed", job.get('attempts', 0) + 1)

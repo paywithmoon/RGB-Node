@@ -11,6 +11,7 @@ from typing import Dict, Any, Optional, List
 from workers.config import API_URL, HTTP_TIMEOUT
 
 logger = logging.getLogger(__name__)
+logging.getLogger("urllib3").setLevel(logging.WARNING)
 
 # Global API client instance
 _api_client: Optional['APIClient'] = None
@@ -82,15 +83,15 @@ class APIClient:
             response.raise_for_status()
             return response.json()
         except requests.exceptions.Timeout as e:
-            logger.error(f"Timeout calling refresh API: {e}")
+            logger.error(f"Timeout calling refresh API: {type(e).__name__}")
             raise
         except requests.exceptions.HTTPError as e:
             logger.error(
-                f"HTTP error calling refresh API: {e.response.status_code} - {e.response.text}"
+                f"HTTP error calling refresh API: {e.response.status_code}"
             )
             raise
         except requests.exceptions.RequestException as e:
-            logger.error(f"Error calling refresh API: {e}")
+            logger.error(f"Error calling refresh API: {type(e).__name__}")
             raise
     
     def list_assets(self, job: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -121,11 +122,10 @@ class APIClient:
             response.raise_for_status()
             result = response.json()
             
-            # API returns GetAssetResponseModel with nia, uda, cfa fields
             assets = []
             if isinstance(result, dict):
-                # Combine all asset types
-                for asset_type in ['nia', 'uda', 'cfa']:
+                # Combine the per-schema asset lists from the wallet API.
+                for asset_type in ("nia", "uda", "cfa", "ifa", "bfa"):
                     if asset_type in result and result[asset_type]:
                         type_assets = result[asset_type]
                         if isinstance(type_assets, list):
@@ -137,7 +137,7 @@ class APIClient:
             
             return assets
         except requests.exceptions.RequestException as e:
-            logger.error(f"Error calling listassets API: {e}")
+            logger.error(f"Error calling listassets API: {type(e).__name__}")
             raise
     
     def list_transfers(self, job: Dict[str, Any], asset_id: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -187,7 +187,7 @@ class APIClient:
             
             return []
         except requests.exceptions.RequestException as e:
-            logger.warning(f"Error calling listtransfers API for asset {asset_id}: {e}")
+            logger.warning(f"Error calling listtransfers API for asset {asset_id}: {type(e).__name__}")
             return []
     
     def get_transfer_status(self, job: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -234,7 +234,7 @@ class APIClient:
             
             return None
         except requests.exceptions.RequestException as e:
-            logger.warning(f"Error calling listtransfers API: {e}")
+            logger.warning(f"Error calling listtransfers API: {type(e).__name__}")
             return None
     
     def fail_transfers(self, job: Dict[str, Any], batch_transfer_idx: int, no_asset_only: bool = False, skip_sync: bool = False) -> Dict[str, Any]:
@@ -281,15 +281,15 @@ class APIClient:
             response.raise_for_status()
             return response.json()
         except requests.exceptions.Timeout as e:
-            logger.error(f"Timeout calling failtransfers API: {e}")
+            logger.error(f"Timeout calling failtransfers API: {type(e).__name__}")
             raise
         except requests.exceptions.HTTPError as e:
             logger.error(
-                f"HTTP error calling failtransfers API: {e.response.status_code} - {e.response.text}"
+                f"HTTP error calling failtransfers API: {e.response.status_code}"
             )
             raise
         except requests.exceptions.RequestException as e:
-            logger.error(f"Error calling failtransfers API: {e}")
+            logger.error(f"Error calling failtransfers API: {type(e).__name__}")
             raise
     
     def health_check(self) -> bool:

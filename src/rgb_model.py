@@ -6,7 +6,7 @@ from datetime import datetime
 import enum
 from typing import Any, List, Literal, Optional, Union
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, SecretStr
 from pydantic import model_validator
 
 from src.constant import FEE_RATE_FOR_CREATE_UTXOS
@@ -53,7 +53,7 @@ class SendBtcBeginRequestModel(BaseModel):
     fee_rate: int = 3
     skip_sync:bool = False
 class SendBtcEndRequestModel(BaseModel):
-    signed_psbt: str
+    signed_psbt: SecretStr
     skip_sync: bool = False
 class GetFeeEstimateRequestModel(BaseModel):
     blocks: int
@@ -69,9 +69,12 @@ class WitnessData(BaseModel):
 class Recipient(BaseModel):
     """Recipient model for asset transfer."""
     recipient_id: str
-    witness_data: Any = None
-    assignment: Any
+    witness_data: WitnessData | None = None
+    assignment: int = Field(ge=0, le=2**64 - 1)
     transport_endpoints: List[str]
+    public_key: str | None = None
+    encryption: Literal["Required", "Unsupported", "Optional"] = "Optional"
+    expiration_timestamp: int | None = None
     
 class SendAssetBeginRequestModel(BaseModel):
     invoice: str | None = None
@@ -94,7 +97,7 @@ class OperationResult(BaseModel):
     batch_transfer_idx: int
 
 class SendAssetEndRequestModel(BaseModel):
-    signed_psbt: str
+    signed_psbt: SecretStr
 
 
 class SendBatchBeginRequestModel(BaseModel):
@@ -107,7 +110,7 @@ class SendBatchBeginRequestModel(BaseModel):
 
 class SendBatchWithSignRequestModel(SendBatchBeginRequestModel):
     """Send batch in one call: begin → sign → end (like createutxos)."""
-    mnemonic: str
+    mnemonic: SecretStr
 
 
 class WatchOnly(BaseModel):
@@ -115,7 +118,6 @@ class WatchOnly(BaseModel):
 
 
 class CreateUtxosBegin(BaseModel):
-    mnemonic: str | None = None
     up_to: bool = False
     num: int = 5
     size: int = 1000
@@ -124,7 +126,7 @@ class CreateUtxosBegin(BaseModel):
 
 class CreateUtxosWithSign(BaseModel):
     """Create UTXOs in one call: begin (load_wallet) → sign (offline_wallet + mnemonic) → end."""
-    mnemonic: str
+    mnemonic: SecretStr
     up_to: bool = False
     num: int = 5
     size: int = 1000
@@ -132,7 +134,7 @@ class CreateUtxosWithSign(BaseModel):
 
 
 class CreateUtxosEnd(BaseModel):
-    signed_psbt: str
+    signed_psbt: SecretStr
 
 
 class AssetBalanceRequest(BaseModel):
@@ -140,8 +142,8 @@ class AssetBalanceRequest(BaseModel):
 
 
 class SignPSBT(BaseModel):
-    mnemonic: str
-    psbt: str
+    mnemonic: SecretStr
+    psbt: SecretStr
     xpub_van: str
     xpub_col: str
     master_fingerprint: str
@@ -177,7 +179,7 @@ class Outpoint(BaseModel):
     txid: str
     vout: int
 class Backup(BaseModel):
-    password: str
+    password: SecretStr
 
 class RgbAllocation(BaseModel):
     asset_id: Optional[str]
@@ -254,7 +256,7 @@ class InflateAssetIfaRequestModel(BaseModel):
     fee_rate: int = 5
     min_confirmations: int = 1
 class InflateEndRequestModel(BaseModel):
-    signed_psbt: str
+    signed_psbt: SecretStr
 
 class AssetModel(BaseModel):
     """Model for asset """
@@ -342,8 +344,8 @@ class RgbInvoiceRequestModel(BaseModel):
 
     min_confirmations: int = 1
     asset_id: str | None = None
-    amount: int | None = None
-    duration_seconds: int = RGB_INVOICE_DURATION_SECONDS
+    amount: int | None = Field(default=None, ge=0, le=2**64 - 1)
+    duration_seconds: int = Field(default=RGB_INVOICE_DURATION_SECONDS, gt=0)
 
 
 class SendAssetRequestModel(BaseModel):
@@ -397,12 +399,28 @@ class DecodeRgbInvoiceResponseModel(BaseModel):
     transport_endpoints: list[str]
 
 
+class AssetBfa(BaseModel):
+    asset_id: str
+    ticker: str
+    name: str
+    details: str | None
+    precision: int
+    known_circulating_supply: int
+    timestamp: int
+    added_at: int
+    balance: Balance
+    media: Media | None
+    bridge_location: dict
+    reject_list: dict | None
+
+
 class GetAssetResponseModel(BaseModel):
     """Response model for list assets."""
     nia: list[AssetModel | None] | None = []
     uda: list[AssetModel | None] | None = []
     cfa: list[AssetModel | None] | None = []
     ifa: list[AssetIfa | None] | None = []
+    bfa: list[AssetBfa] | None = None
 
 
 class IssueAssetResponseModel(AssetModel):

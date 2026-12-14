@@ -1,234 +1,202 @@
-import os
 import json
-import glob
-from rgb_lib import Wallet,restore_backup, WalletData, BitcoinNetwork, DatabaseType,AssetSchema
-print("NETWORK raw =", os.getenv("NETWORK"))
-print("INDEXER_URL raw =", os.getenv("INDEXER_URL"))
-print("PROXY_ENDPOINT raw =", os.getenv("PROXY_ENDPOINT"))
-env_network = int(os.getenv("NETWORK", "3"))
-NETWORK = BitcoinNetwork(env_network)
+import os
+import re
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import RLock
+from urllib.parse import urlsplit
 
+from rgb_lib import (
+    AssetSchema,
+    BitcoinNetwork,
+    DatabaseType,
+    EvmChain,
+    IndexerConfig,
+    OnlineOptions,
+    RgbLibError,
+    SinglesigKeys,
+    Wallet,
+    WalletData,
+    WitnessVersion,
+    restore_backup,
+)
 
-def wallet_schemas():
-    """Asset schemas for every wallet this node opens.
+# Preserve the deployed numerical network settings independently of UniFFI.
+NETWORKS = {
+    "0": BitcoinNetwork.MAINNET,
+    "1": BitcoinNetwork.TESTNET,
+    "2": BitcoinNetwork.TESTNET4,
+    "3": BitcoinNetwork.SIGNET,
+    "4": BitcoinNetwork.REGTEST,
+}
+try:
+    NETWORK = NETWORKS[os.getenv("NETWORK", "3")]
+except KeyError:
+    raise ValueError("NETWORK must be 0 (mainnet), 1 (testnet), 2 (testnet4), 3 (signet), or 4 (regtest)") from None
 
-    rgb-lib refuses IFA on mainnet (CannotUseIfaOnMainnet) when a wallet opens,
-    so mainnet wallets get NIA, CFA and UDA only. Other networks keep IFA.
-    """
-    schemas = [AssetSchema.NIA, AssetSchema.CFA, AssetSchema.UDA]
-    if NETWORK != BitcoinNetwork.MAINNET:
-        schemas.append(AssetSchema.IFA)
-    return schemas
+BASE_PATH = Path("./data")
+BACKUP_PATH = Path("./backup")
+VANILLA_KEYCHAIN = 1
+WITNESS_VERSION = WitnessVersion.TAPROOT
+VANILLA_SYNC_LOOKBACK = 20
+_EXTENDED_PUBLIC_KEY = re.compile(r"[xt]pub[1-9A-HJ-NP-Za-km-z]{107}")
+_wallet_instances = {}
+_wallet_locks = {}
 
-
-BASE_PATH = "./data"
-RESTORED_PATH = './data'
-BACKUP_PATH = './backup'
-vanilla_keychain = 1
-wallet_instances: dict[str, dict[str, object]] = {}
-INDEXER_URL = os.getenv('INDEXER_URL')
-
-if INDEXER_URL is None:
-    raise EnvironmentError("Missing required env var: INDEXER_URL")
 
 class WalletNotFoundError(Exception):
     pass
 
+
 class WalletStateExistsError(Exception):
-    """Raised when attempting to restore over an existing wallet state."""
     pass
 
-def get_wallet_path(client_id: str):
-    return os.path.join(BASE_PATH, client_id)
-def get_restored_wallet_path(client_id: str):
-    return os.path.join(RESTORED_PATH, client_id)
 
-def remove_backup_if_exists(client_id: str):
-    os.makedirs(BACKUP_PATH, exist_ok=True)
-    pattern = os.path.join(BACKUP_PATH, f"{client_id}.backup*")
-    removed = False
-    for path in glob.glob(pattern):
+def _allow_reckless_schemas() -> bool:
+    value = os.getenv("ALLOW_RECKLESS_SCHEMAS", "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("ALLOW_RECKLESS_SCHEMAS must be true or false")
+    return value == "true"
+
+
+def _online_options() -> OnlineOptions:
+    indexer_url = os.getenv("INDEXER_URL")
+    if not indexer_url:
+        raise ValueError("Missing required env var: INDEXER_URL")
+    if urlsplit(indexer_url).scheme in {"http", "https"}:
+        indexer = IndexerConfig.ESPLORA(indexer_url)
+    else:
+        indexer = IndexerConfig.ELECTRUM(indexer_url)
+    try:
+        chains = {
+            int(chain_id): EvmChain(**chain)
+            for chain_id, chain in json.loads(os.getenv("EVM_CHAINS", "{}")).items()
+        }
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError("EVM_CHAINS must map chain IDs to rpc_url and mint-lock bounds") from None
+
+    return OnlineOptions(
+        indexer_config=indexer,
+        skip_consistency_check=False,
+        vanilla_sync_lookback=VANILLA_SYNC_LOOKBACK,
+        failed_witness_receive_grace_secs=604800,
+        proxy_auth_keys={},
+        evm_chains=chains,
+    )
+
+
+ALLOW_RECKLESS_SCHEMAS = _allow_reckless_schemas()
+SUPPORTED_SCHEMAS = [AssetSchema.NIA, AssetSchema.CFA, AssetSchema.UDA]
+if NETWORK != BitcoinNetwork.MAINNET:
+    SUPPORTED_SCHEMAS.extend([AssetSchema.IFA, AssetSchema.BFA])
+elif ALLOW_RECKLESS_SCHEMAS:
+    SUPPORTED_SCHEMAS.append(AssetSchema.BFA)
+
+ONLINE_OPTIONS = _online_options()
+
+
+def _check_client_id(client_id: str) -> None:
+    if not _EXTENDED_PUBLIC_KEY.fullmatch(client_id):
+        raise RgbLibError.InvalidBitcoinKeys()
+
+
+def _wallet_lock(client_id: str):
+    _check_client_id(client_id)
+    return _wallet_locks.setdefault(client_id, RLock())
+
+
+def get_backup_path(client_id: str) -> Path:
+    _check_client_id(client_id)
+    BACKUP_PATH.mkdir(exist_ok=True)
+    return BACKUP_PATH / f"{client_id}.backup"
+
+
+def _new_wallet(
+    data_dir: Path,
+    xpub_van: str,
+    xpub_col: str,
+    master_fingerprint: str,
+    mnemonic: str | None = None,
+) -> Wallet:
+    data = WalletData(
+        data_dir=str(data_dir),
+        bitcoin_network=NETWORK,
+        database_type=DatabaseType.SQLITE,
+        max_allocations_per_utxo=1,
+        supported_schemas=SUPPORTED_SCHEMAS,
+        allow_reckless_schemas=ALLOW_RECKLESS_SCHEMAS,
+        address_reuse_vanilla=False,
+        address_reuse_colored_auto=False,
+    )
+    keys = SinglesigKeys(
+        account_xpub_vanilla=xpub_van,
+        account_xpub_colored=xpub_col,
+        vanilla_keychain=VANILLA_KEYCHAIN,
+        master_fingerprint=master_fingerprint,
+        mnemonic=mnemonic,
+        witness_version=WITNESS_VERSION,
+    )
+    return Wallet(data, keys)
+
+
+def create_wallet_instance(xpub_van: str, xpub_col: str, master_fingerprint: str):
+    with _wallet_lock(xpub_van):
+        (BASE_PATH / xpub_van).mkdir(parents=True, exist_ok=True)
+        return load_wallet_instance(xpub_van, xpub_col, master_fingerprint)
+
+
+def load_wallet_instance(xpub_van: str, xpub_col: str, master_fingerprint: str):
+    key = (xpub_van, xpub_col, master_fingerprint)
+    with _wallet_lock(xpub_van):
+        if key in _wallet_instances:
+            return _wallet_instances[key]
+
+        data_dir = BASE_PATH / xpub_van
+        if not data_dir.is_dir():
+            raise WalletNotFoundError("Wallet does not exist")
+        wallet = _new_wallet(data_dir, *key)
+        online = wallet.go_online(ONLINE_OPTIONS)
+        _wallet_instances[key] = (wallet, online)
+        return wallet, online
+
+
+def restore_wallet_instance(
+    xpub_van: str,
+    xpub_col: str,
+    master_fingerprint: str,
+    password: str,
+    backup_path: Path,
+):
+    with _wallet_lock(xpub_van):
+        restore_path = BASE_PATH / xpub_van
         try:
-            os.remove(path)
-            removed = True
-        except FileNotFoundError:
-            continue
-    if removed:
-        print(f"Removed existing backups for {client_id} matching {pattern}")
+            restore_path.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            raise WalletStateExistsError(
+                "Wallet state already exists. Restoring over an existing state is not allowed because it can corrupt RGB state."
+            ) from None
 
-def get_backup_path(client_id: str): 
-    os.makedirs(BACKUP_PATH, exist_ok=True)
-    return os.path.join(BACKUP_PATH, f"{client_id}.backup")
-
-def get_wallet_config_path(client_id: str):
-    return os.path.join(get_wallet_path(client_id), "wallet.json")
-
-def save_wallet_config(client_id: str, config: dict):
-    os.makedirs(get_wallet_path(client_id), exist_ok=True)
-    with open(get_wallet_config_path(client_id), "w") as f:
-        json.dump(config, f, indent=2)
-
-def load_wallet_config(client_id: str):
-    path = get_wallet_config_path(client_id)
-    if not os.path.exists(path):
-        return None
-    with open(path, "r") as f:
-        return json.load(f)
+        try:
+            restore_backup(str(backup_path), password, str(restore_path))
+            return load_wallet_instance(xpub_van, xpub_col, master_fingerprint)
+        except Exception:
+            shutil.rmtree(restore_path)
+            raise
 
 
-def create_wallet_instance(xpub_van: str,xpub_col: str,master_fingerprint:str):
-    client_id=xpub_van
-    if client_id in wallet_instances:
-        instance = wallet_instances[client_id]
-        if instance.get("wallet") and instance.get("online"):
-            return instance["wallet"], instance["online"]
-        
-    config_path = get_wallet_path(client_id)
-
-    if not os.path.exists(config_path):
-        os.makedirs(get_wallet_path(client_id), exist_ok=True)
-        # raise WalletNotFoundError(f"Wallet for client '{client_id}' does not exist.")
-    print("init wallet network:",NETWORK)
-    wallet_data = WalletData(
-        data_dir=get_wallet_path(client_id),
-        bitcoin_network=NETWORK,
-        database_type=DatabaseType.SQLITE,
-        account_xpub_vanilla=xpub_van,
-        account_xpub_colored=xpub_col,
-        mnemonic=None,
-        max_allocations_per_utxo=1,
-        vanilla_keychain=vanilla_keychain,
-        master_fingerprint=master_fingerprint,
-        supported_schemas=wallet_schemas()
-    )
-    wallet = Wallet(wallet_data)
-    print("prepere online",INDEXER_URL)
-    online = wallet.go_online(False,INDEXER_URL)
-    print("wallet online")
-    wallet_instances[client_id] = {
-        "wallet": wallet,
-        "online": online
-    }
-    return wallet, online
-
-def upload_backup(client_id: str):
-    remove_backup_if_exists(client_id)
-    backup_path = get_backup_path(client_id)
-  
-def restore_wallet_instance(xpub_van: str,xpub_col: str,master_fingerprint:str, password: str,backup_path: str):
-    client_id = xpub_van
-    restore_path = get_restored_wallet_path(client_id)
-
-    # do not allow restoring when state already exists
-    if client_id in wallet_instances or os.path.exists(restore_path):
-        raise WalletStateExistsError(
-            "Wallet state already exists. Restoring over an existing state is not allowed because it can corrupt RGB state."
-        )
-
-    os.makedirs(restore_path, exist_ok=True)
-
-    print("restore_backup",backup_path, password, restore_path)
-    restore_backup(backup_path, password, restore_path)
-    wallet_data = WalletData(
-        data_dir=restore_path,
-        bitcoin_network=NETWORK,
-        database_type=DatabaseType.SQLITE,
-        account_xpub_vanilla=xpub_van,
-        account_xpub_colored=xpub_col,
-        mnemonic=None,
-        max_allocations_per_utxo=1,
-        vanilla_keychain=vanilla_keychain,
-        master_fingerprint=master_fingerprint,
-        supported_schemas=wallet_schemas()
-    )
-    wallet = Wallet(wallet_data)
-    online = wallet.go_online(False,INDEXER_URL)
-    wallet_instances[client_id] = {
-        "wallet": wallet,
-        "online": online
-    }
-    return wallet, online
-
-def offline_wallet_instance(xpub_van: str,xpub_col: str,mnemonic: str = None,master_fingerprint: str = None):  
-    client_id=xpub_van
-    wallet_data = WalletData(
-        data_dir=get_wallet_path(client_id),
-        bitcoin_network=NETWORK,
-        database_type=DatabaseType.SQLITE,
-        account_xpub_vanilla=xpub_van,
-        account_xpub_colored=xpub_col,
-        mnemonic=mnemonic,
-        max_allocations_per_utxo=1,
-        vanilla_keychain=vanilla_keychain,
-        master_fingerprint=master_fingerprint,
-        supported_schemas=[AssetSchema.NIA,AssetSchema.CFA,AssetSchema.UDA]
-    ) 
-    wallet = Wallet(wallet_data)
-    return wallet
-
-def test_wallet_instance(xpub_van: str,xpub_col: str,mnemonic: str = None,master_fingerprint: str = None):
-    client_id=xpub_van
-    # if client_id in wallet_instances:
-    #     instance = wallet_instances[client_id]
-    #     if instance.get("wallet") and instance.get("online"):
-    #         return instance["wallet"], instance["online"]
-    # config_path = get_wallet_path(client_id)
-    # print("load_wallet_instance",config_path)
-    # if not os.path.exists(config_path):
-    #     os.makedirs(get_wallet_path(client_id), exist_ok=True)
-
-    wallet_data = WalletData(
-        data_dir=get_wallet_path(client_id),
-        bitcoin_network=NETWORK,
-        database_type=DatabaseType.SQLITE,
-        account_xpub_vanilla=xpub_van,
-        account_xpub_colored=xpub_col,
-        mnemonic=mnemonic,
-        max_allocations_per_utxo=1,
-        vanilla_keychain=vanilla_keychain,
-        master_fingerprint=master_fingerprint,
-        supported_schemas=wallet_schemas()
-    )
-    wallet = Wallet(wallet_data)
-    online = wallet.go_online(False, INDEXER_URL)
-    wallet_instances[client_id] = {
-        "wallet": wallet,
-        "online": online
-    }
-    return wallet, online
-
-def load_wallet_instance(xpub_van: str,xpub_col: str,master_fingerprint:str):
-    client_id=xpub_van
-    if client_id in wallet_instances:
-        instance = wallet_instances[client_id]
-        if instance.get("wallet") and instance.get("online"):
-            return instance["wallet"], instance["online"]
-    config_path = get_wallet_path(client_id)
-    print("load_wallet_instance",config_path)
-    if not os.path.exists(config_path):
-        raise WalletNotFoundError(f"Wallet for client '{client_id}' does not exist.")
-
-    wallet_data = WalletData(
-        data_dir=get_wallet_path(client_id),
-        bitcoin_network=NETWORK,
-        database_type=DatabaseType.SQLITE,
-        account_xpub_vanilla=xpub_van,
-        account_xpub_colored=xpub_col,
-        mnemonic=None,
-        max_allocations_per_utxo=1,
-        vanilla_keychain=vanilla_keychain,
-         master_fingerprint=master_fingerprint,
-        supported_schemas=wallet_schemas()
-    )
-    wallet = Wallet(wallet_data)
-    online = wallet.go_online(False, INDEXER_URL)
-    wallet_instances[client_id] = {
-        "wallet": wallet,
-        "online": online
-    }
-    return wallet, online
-
-def refresh_wallet_instance(client_id: str):
-    if client_id in wallet_instances:
-        del wallet_instances[client_id]
-    return load_wallet_instance(client_id)
+def sign_psbt(
+    xpub_van: str,
+    xpub_col: str,
+    master_fingerprint: str,
+    mnemonic: str,
+    psbt: str,
+) -> str:
+    # Use the same descriptors as the watch-only wallet without putting a
+    # seed-backed wallet in the online cache or opening its database.
+    with TemporaryDirectory() as signer_dir:
+        wallet = _new_wallet(Path(signer_dir), xpub_van, xpub_col, master_fingerprint, mnemonic)
+        try:
+            return wallet.sign_psbt(psbt)
+        finally:
+            del wallet
