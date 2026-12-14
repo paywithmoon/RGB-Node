@@ -72,7 +72,7 @@ def enqueue_refresh_job(
                 else:
                     raise Exception("Failed to insert job - no result returned")
     except Exception as e:
-        logger.error(f"Failed to enqueue refresh job: {e}")
+        logger.error(f"Failed to enqueue refresh job: {type(e).__name__}")
         raise
 
 
@@ -118,7 +118,7 @@ def dequeue_refresh_job() -> Optional[Dict[str, Any]]:
                 
                 return job
     except Exception as e:
-        logger.error(f"Failed to dequeue refresh job: {e}")
+        logger.error(f"Failed to dequeue refresh job: {type(e).__name__}")
         return None
 
 
@@ -138,7 +138,7 @@ def mark_job_completed(job_id: str) -> None:
                     WHERE job_id = %s
                 """, (job_id,))
     except Exception as e:
-        logger.error(f"Failed to mark job completed: {e}")
+        logger.error(f"Failed to mark job completed: {type(e).__name__}")
 
 
 def mark_job_failed(job_id: str, error_message: str, attempts: int) -> None:
@@ -160,7 +160,7 @@ def mark_job_failed(job_id: str, error_message: str, attempts: int) -> None:
                     WHERE job_id = %s
                 """, (status, attempts, error_message, job_id))
     except Exception as e:
-        logger.error(f"Failed to mark job failed: {e}")
+        logger.error(f"Failed to mark job failed: {type(e).__name__}")
 
 
 def get_job_status(job_id: str) -> Optional[Dict[str, Any]]:
@@ -187,10 +187,12 @@ def get_job_status(job_id: str) -> Optional[Dict[str, Any]]:
                 
                 job = dict(row)
                 _normalize_timestamps(job)
-                
+                if job.get("error_message"):
+                    job["error_message"] = "RefreshJobFailed"
+
                 return job
     except Exception as e:
-        logger.error(f"Failed to get job status: {e}")
+        logger.error(f"Failed to get job status: {type(e).__name__}")
         return None
 
 
@@ -221,7 +223,7 @@ def get_pending_jobs_for_wallet(xpub_van: str) -> List[Dict[str, Any]]:
                 
                 return jobs
     except Exception as e:
-        logger.error(f"Failed to get pending jobs for wallet: {e}")
+        logger.error(f"Failed to get pending jobs for wallet: {type(e).__name__}")
         return []
 
 
@@ -267,7 +269,7 @@ def dequeue_job_for_wallet(xpub_van: str) -> Optional[Dict[str, Any]]:
                 
                 return job
     except Exception as e:
-        logger.error(f"Failed to dequeue job for wallet: {e}")
+        logger.error(f"Failed to dequeue job for wallet: {type(e).__name__}")
         return None
 
 

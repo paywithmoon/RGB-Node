@@ -73,7 +73,7 @@ def spawn_wallet_worker(xpub_van: str) -> Optional[Popen]:
     except Exception as e:
         wallet_id = format_wallet_id(xpub_van)
         logger.error(
-            f"[RefreshWorker] Failed to spawn wallet worker for {wallet_id}: {e}"
+            f"[RefreshWorker] Failed to spawn wallet worker for {wallet_id}: {type(e).__name__}"
         )
         return None
 
@@ -116,7 +116,7 @@ def terminate_all_processes() -> None:
                 process.terminate()
         except Exception as e:
             wallet_id = format_wallet_id(xpub_van)
-            logger.error(f"Error terminating process for {wallet_id}: {e}")
+            logger.error(f"Error terminating process for {wallet_id}: {type(e).__name__}")
     
     # Wait for processes to terminate (with timeout)
     timeout = 10
@@ -138,7 +138,7 @@ def terminate_all_processes() -> None:
                 process.kill()
         except Exception as e:
             wallet_id = format_wallet_id(xpub_van)
-            logger.error(f"Error killing process for {wallet_id}: {e}")
+            logger.error(f"Error killing process for {wallet_id}: {type(e).__name__}")
     
     active_processes.clear()
     logger.info("All wallet worker processes terminated")
@@ -152,7 +152,7 @@ def main() -> None:
     Different wallets run in parallel (separate processes).
     """
     logger.info("Starting refresh worker (main orchestrator)...")
-    logger.info(f"API URL: {API_URL}")
+    logger.info("API client configured")
     logger.info(f"Poll interval: {POLL_INTERVAL}s")
     
     # Register signal handlers
@@ -172,7 +172,7 @@ def main() -> None:
         recovered = recover_active_watchers()
         logger.info(f"Recovery complete: {recovered} watchers recovered")
     except Exception as e:
-        logger.error(f"Failed to recover active watchers on startup: {e}", exc_info=True)
+        logger.error(f"Failed to recover active watchers on startup: {type(e).__name__}")
     
     last_heartbeat = time.time()
     heartbeat_interval = 30
@@ -242,7 +242,7 @@ def main() -> None:
                                         f"(active processes: {running_count}/{MAX_WALLET_PROCESSES})"
                                     )
                 except Exception as e:
-                    logger.error(f"Error checking for wallets with pending jobs: {e}")
+                    logger.error(f"Error checking for wallets with pending jobs: {type(e).__name__}")
                 else:
                     if current_time - last_heartbeat >= heartbeat_interval:
                         logger.debug(
@@ -257,7 +257,7 @@ def main() -> None:
                 logger.info("Keyboard interrupt received")
                 break
             except Exception as e:
-                logger.error(f"Unexpected error: {e}", exc_info=True)
+                logger.error(f"Unexpected error: {type(e).__name__}")
                 time.sleep(POLL_INTERVAL)
     
     finally:
@@ -268,7 +268,7 @@ def main() -> None:
         try:
             api_client.close()
         except Exception as e:
-            logger.error(f"Error closing API client: {e}")
+            logger.error(f"Error closing API client: {type(e).__name__}")
         
         logger.info("Refresh worker (orchestrator) stopped")
 

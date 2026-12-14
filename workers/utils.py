@@ -47,14 +47,14 @@ def retry_with_backoff(
                     attempts += 1
                     if attempts >= max_attempts:
                         logger.error(
-                            f"{func.__name__} failed after {max_attempts} attempts: {e}"
+                            f"{func.__name__} failed after {max_attempts} attempts: {type(e).__name__}"
                         )
                         raise
                     
                     delay = base_delay * (2 ** (attempts - 1))
                     logger.warning(
                         f"{func.__name__} failed (attempt {attempts}/{max_attempts}), "
-                        f"retrying in {delay}s: {e}"
+                        f"retrying in {delay}s: {type(e).__name__}"
                     )
                     time.sleep(delay)
             

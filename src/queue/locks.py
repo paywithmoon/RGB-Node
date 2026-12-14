@@ -49,7 +49,7 @@ def acquire_wallet_lock(xpub_van: str, ttl: int = 30) -> bool:
                 
                 return cur.fetchone() is not None
     except Exception as e:
-        logger.error(f"Failed to acquire wallet lock: {e}")
+        logger.error(f"Failed to acquire wallet lock: {type(e).__name__}")
         return False
 
 
@@ -71,5 +71,5 @@ def release_wallet_lock(xpub_van: str) -> None:
                     WHERE xpub_van = %s
                 """, (xpub_van,))
     except Exception as e:
-        logger.error(f"Failed to release wallet lock: {e}")
+        logger.error(f"Failed to release wallet lock: {type(e).__name__}")
 

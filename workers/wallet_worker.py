@@ -70,7 +70,7 @@ def process_watchers_for_wallet(xpub_van: str) -> int:
         try:
             watcher = Watcher.from_dict(watcher_dict)
         except Exception as e:
-            logger.warning(f"Invalid watcher data: {watcher_dict}, error: {e}")
+            logger.warning(f"Invalid watcher data: {watcher_dict}, error: {type(e).__name__}")
             continue
         
         if not watcher.recipient_id:
@@ -95,7 +95,7 @@ def process_watchers_for_wallet(xpub_van: str) -> int:
         except Exception as e:
             logger.error(
                 f"[WalletWorker] Wallet {wallet_id} - "
-                f"Error processing watcher {watcher.recipient_id}: {e}", exc_info=True
+                f"Error processing watcher {watcher.recipient_id}: {type(e).__name__}"
             )
     
     return processed
@@ -154,7 +154,7 @@ def main() -> None:
                 except Exception as e:
                     logger.error(
                         f"[WalletWorker] Wallet {wallet_id} - "
-                        f"Error processing job {job_id}: {e}", exc_info=True
+                        f"Error processing job {job_id}: {type(e).__name__}"
                     )
             
             if not get_shutdown_flag():
@@ -180,7 +180,7 @@ def main() -> None:
     except Exception as e:
         logger.error(
             f"[WalletWorker] Wallet {wallet_id} - "
-            f"Unexpected error: {e}", exc_info=True
+            f"Unexpected error: {type(e).__name__}"
         )
     finally:
         logger.info(f"[WalletWorker] Wallet {wallet_id} - Worker stopped")

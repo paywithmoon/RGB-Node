@@ -45,7 +45,7 @@ def get_connection_pool() -> ThreadedConnectionPool:
             )
             logger.info("PostgreSQL connection pool created")
         except Exception as e:
-            logger.error(f"Failed to create PostgreSQL connection pool: {e}")
+            logger.error(f"Failed to create PostgreSQL connection pool: {type(e).__name__}")
             raise
     return _connection_pool
 
@@ -73,7 +73,7 @@ def get_db_connection():
         conn.commit()
     except Exception as e:
         conn.rollback()
-        logger.error(f"Database error: {e}")
+        logger.error(f"Database error: {type(e).__name__}")
         raise
     finally:
         pool.putconn(conn)
